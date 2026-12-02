@@ -5,6 +5,7 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { v1Router } from "./routes/v1.js";
+import { authRouter } from "./routes/auth.js";
 import { adminRouter } from "./routes/admin.js";
 import { agentsRouter } from "./routes/agents.js";
 import { mcpRouter } from "./routes/mcp.js";
@@ -123,6 +124,9 @@ app.use("/mcp", mcpRouter);
 
 // Inbound Messaging & IoT Webhooks (WhatsApp, Telegram, EdgeSentinel CCTV)
 app.use("/api/webhooks", webhooksRouter);
+
+// AuthHub SSO public auth routes (must be mounted before adminRouter)
+app.use("/api/auth", authRouter);
 
 // Admin management API
 app.use("/api", adminRouter);

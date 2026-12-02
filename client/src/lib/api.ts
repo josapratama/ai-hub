@@ -1,4 +1,12 @@
 const TOKEN_STORAGE_KEY = "ai_hub_admin_token";
+const USER_STORAGE_KEY = "ai_hub_sso_user";
+
+export interface SsoUser {
+  email?: string;
+  username?: string;
+  name?: string;
+  globalRole?: string;
+}
 
 export function getAdminToken(): string {
   return localStorage.getItem(TOKEN_STORAGE_KEY) || "";
@@ -8,8 +16,23 @@ export function setAdminToken(token: string): void {
   localStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
 }
 
+export function getStoredUser(): SsoUser | null {
+  try {
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredUser(user: SsoUser | null): void {
+  if (user) localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+  else localStorage.removeItem(USER_STORAGE_KEY);
+}
+
 export function clearAdminToken(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY);
+  localStorage.removeItem(USER_STORAGE_KEY);
 }
 
 export class ApiError extends Error {
@@ -118,6 +141,12 @@ export interface GatewayStatsResponse {
 }
 
 export const api = {
+  authhubConfig: () => request<{ authhubUrl: string; clientId: string; clientSlug: string }>("/api/auth/authhub/config"),
+  authhubCallback: (code: string, redirectUri: string) =>
+    request<{ success: boolean; token: string; user: SsoUser }>("/api/auth/authhub/callback", {
+      method: "POST",
+      body: JSON.stringify({ code, redirectUri }),
+    }),
   health: () => request<{ status: string; timestamp: string; stats: any }>("/health"),
   healthProviders: () => request<{ status: string; providers: Record<string, any> }>("/health/providers"),
   stats: () => request<GatewayStatsResponse>("/api/stats"),

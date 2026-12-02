@@ -18,8 +18,11 @@ import {
   ApiError,
   clearAdminToken,
   getAdminToken,
+  getStoredUser,
   setAdminToken,
+  setStoredUser,
   type GatewayStatsResponse,
+  type SsoUser,
 } from "@/lib/api";
 import { I18nProvider, useI18n, type LangCode } from "@/lib/i18n";
 import { OverviewTab } from "@/components/OverviewTab";
@@ -47,7 +50,9 @@ function DashboardShell() {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authed, setAuthed] = useState<boolean>(Boolean(getAdminToken()));
+  const [ssoUser, setSsoUser] = useState<SsoUser | null>(() => getStoredUser());
   const [tokenInput, setTokenInput] = useState("");
+  const [showTokenLogin, setShowTokenLogin] = useState(false);
   const [authError, setAuthError] = useState("");
   const [checkingAuth, setCheckingAuth] = useState(false);
   const [statsData, setStatsData] = useState<GatewayStatsResponse | null>(null);
@@ -75,8 +80,52 @@ function DashboardShell() {
   };
 
   useEffect(() => {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("code");
+    if (url.pathname === "/auth/callback" && code) {
+      setCheckingAuth(true);
+      const redirectUri = `${window.location.origin}/auth/callback`;
+      api
+        .authhubCallback(code, redirectUri)
+        .then((res) => {
+          setAdminToken(res.token);
+          setStoredUser(res.user);
+          setSsoUser(res.user);
+          window.history.replaceState({}, "", "/");
+          return api.stats();
+        })
+        .then((data) => {
+          setStatsData(data);
+          setAuthed(true);
+          notify("Berhasil masuk via AuthHub SSO", "success");
+        })
+        .catch((err: any) => {
+          clearAdminToken();
+          setAuthed(false);
+          setAuthError(err.message || "Autentikasi AuthHub SSO gagal");
+          window.history.replaceState({}, "", "/");
+        })
+        .finally(() => setCheckingAuth(false));
+      return;
+    }
     loadStats();
   }, []);
+
+  const handleAuthHubLogin = async () => {
+    setCheckingAuth(true);
+    setAuthError("");
+    try {
+      const cfg = await api.authhubConfig();
+      const redirectUri = `${window.location.origin}/auth/callback`;
+      const authorizeUrl = `${cfg.authhubUrl}/oauth/authorize?client_id=${encodeURIComponent(
+        cfg.clientId
+      )}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&state=aihub_sso`;
+      window.location.href = authorizeUrl;
+    } catch (err: any) {
+      setAuthError(err.message || "Gagal menghubungi konfigurasi AuthHub");
+      setCheckingAuth(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +150,7 @@ function DashboardShell() {
 
   const handleLogout = () => {
     clearAdminToken();
+    setSsoUser(null);
     setAuthed(false);
     setStatsData(null);
   };
@@ -119,33 +169,59 @@ function DashboardShell() {
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Master Admin Token
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  required
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="aih_admin_..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              {authError && <p className="text-xs text-rose-400 mt-1.5">{authError}</p>}
+          {authError && (
+            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-300">
+              {authError}
             </div>
+          )}
+
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={handleAuthHubLogin}
+              disabled={checkingAuth}
+              className="w-full py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-lg shadow-indigo-500/25 transition-all disabled:opacity-50"
+            >
+              {checkingAuth ? "Memverifikasi SSO..." : "Masuk dengan AuthHub SSO"}
+            </button>
 
             <button
-              type="submit"
-              disabled={checkingAuth}
-              className="w-full py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 transition-all disabled:opacity-50"
+              type="button"
+              onClick={() => setShowTokenLogin((v) => !v)}
+              className="w-full text-center text-xs text-zinc-400 hover:text-zinc-200 py-1 transition-colors"
             >
-              {checkingAuth ? "Memverifikasi..." : "Masuk Dashboard"}
+              {showTokenLogin ? "Sembunyikan login token manual" : "Atau gunakan Master Admin Token"}
             </button>
-          </form>
+          </div>
+
+          {showTokenLogin && (
+            <form onSubmit={handleLogin} className="space-y-3 pt-2 border-t border-zinc-800">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Master Admin Token
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    value={tokenInput}
+                    onChange={(e) => setTokenInput(e.target.value)}
+                    placeholder="aih_admin_..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={checkingAuth}
+                className="w-full py-2.5 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-100 transition-all disabled:opacity-50"
+              >
+                {checkingAuth ? "Memverifikasi..." : "Masuk dengan Token"}
+              </button>
+            </form>
+          )}
         </div>
       </div>
     );
@@ -207,6 +283,11 @@ function DashboardShell() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {ssoUser?.name && (
+              <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-900 text-zinc-300 border border-zinc-800">
+                {ssoUser.name}
+              </span>
+            )}
             <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               <Activity className="w-3 h-3 animate-pulse" />
               Gateway Online
