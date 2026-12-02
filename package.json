@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "sync:i18n": "node scripts/sync-i18n.js",
-    "build": "node scripts/sync-i18n.js && tsc && node -e \"const fs = require('fs'); fs.cpSync('src/public', 'dist/public', { recursive: true });\" && node scripts/build-views.js",
+    "build": "node scripts/sync-i18n.js && tsc && node -e \"const fs = require('fs'); fs.mkdirSync('dist/public', { recursive: true }); if (fs.existsSync('src/public/locales')) fs.cpSync('src/public/locales', 'dist/public/locales', { recursive: true }); if (fs.existsSync('src/public/widget.js')) fs.copyFileSync('src/public/widget.js', 'dist/public/widget.js');\" && vite build",
     "start": "node dist/server.js"
   },
   "keywords": [
@@ -29,11 +29,20 @@
     "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/multer": "^2.3.0",
     "@types/node": "^22.10.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "lucide-react": "^1.86.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.19.3",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vite": "^8.4.1"
   }
 }

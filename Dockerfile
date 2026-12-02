@@ -7,8 +7,9 @@ RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
 COPY package.json pnpm-lock.yaml* ./
 RUN pnpm install
 
-COPY tsconfig.json ./
+COPY tsconfig.json vite.config.ts ./
 COPY src ./src
+COPY client ./client
 COPY scripts ./scripts
 
 RUN pnpm run build
